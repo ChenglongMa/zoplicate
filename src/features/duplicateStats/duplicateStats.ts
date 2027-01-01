@@ -8,14 +8,26 @@ import { getDuplicateCounts, setDuplicateCounts } from "../../app/state";
 import { patchMethod, type Disposer } from "../../app/lifecycle";
 
 export async function registerDuplicateStats(win: Window): Promise<Disposer> {
+  return registerDuplicateStatsForCollectionsView((win as any).ZoteroPane?.collectionsView);
+}
+
+/**
+ * Patch the given collection tree's `renderItem` to display duplicate statistics.
+ * Zotero <= 10 passes the window's collectionsView here; Zotero 11 calls this once
+ * per `<library-view>` with that view's own collectionsView.
+ */
+export async function registerDuplicateStatsForCollectionsView(collectionsView: any): Promise<Disposer> {
+  if (!collectionsView || typeof collectionsView.renderItem !== "function") {
+    ztoolkit.log("Zoplicate: no collection tree available for duplicate stats, skipping.");
+    return () => {};
+  }
+
   let showStats = showingDuplicateStats();
 
   if (showStats) {
     // Update duplicate statistics on startup
     await fetchAllDuplicates();
   }
-
-  const collectionsView = (win as any).ZoteroPane.collectionsView;
 
   const disposer = patchMethod(
     collectionsView,
@@ -35,8 +47,8 @@ export async function registerDuplicateStats(win: Window): Promise<Disposer> {
           const text = `${unique}/${total}`;
           const tooltip = total
             ? getString("duplicate-tooltip", {
-              args: { unique, total, items: unique == 1 ? "item" : "items" },
-            })
+                args: { unique, total, items: unique == 1 ? "item" : "items" },
+              })
             : getString("duplicate-not-found-tooltip");
           originalDIV.setAttribute("title", tooltip);
 

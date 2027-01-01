@@ -10,6 +10,7 @@ import {
 import {
   refreshDuplicateStats,
   registerDuplicateStatsGlobal,
+  registerDuplicateStatsForCollectionsView,
   registerDuplicateStatsWindow,
 } from "../features/duplicateStats";
 import {
@@ -28,13 +29,54 @@ import { notifyDispatcher, registerNotifier } from "../integrations/zotero/notif
 import { registerStyleSheets } from "../integrations/zotero/windowChrome";
 import { initLocale } from "../shared/locale";
 import { debug } from "../shared/debug";
+import type { LibraryViewElement } from "../shared/view";
 import { DisposerRegistry } from "./lifecycle";
 import { closeDialogWindow, getEnv, setAlive } from "./state";
 
 const globalDisposers = new DisposerRegistry();
 const windowDisposers = new WeakMap<Window, DisposerRegistry>();
+// Zotero 11: per-library-view registrations (one <library-view> per library tab/window view).
+const viewDisposers = new WeakMap<Element, DisposerRegistry>();
 const loadedWindows = new Set<Window>();
 let shutdownComplete = false;
+
+// Zotero 11 exposes ZoteroPane.libraryViews and fires per-view plugin hooks; the
+// library views do not exist yet at onMainWindowLoad, so everything that attaches
+// to a view's trees must move to onLibraryViewLoad there. Zotero <= 10 keeps the
+// window-level registration. https://www.zotero.org/support/dev/zotero_11_for_developers
+function hasLibraryViewAPI(win: Window): boolean {
+  return typeof (win as any).ZoteroPane?.libraryViews !== "undefined";
+}
+
+async function disposeLibraryView(view: Element): Promise<void> {
+  const viewRegistry = viewDisposers.get(view);
+  if (!viewRegistry) {
+    return;
+  }
+  viewDisposers.delete(view);
+  await viewRegistry.disposeAll();
+}
+
+async function onLibraryViewLoad(win: Window, view: LibraryViewElement): Promise<void> {
+  ztoolkit.log("addon onLibraryViewLoad");
+  await disposeLibraryView(view);
+  const viewRegistry = new DisposerRegistry();
+  viewDisposers.set(view, viewRegistry);
+
+  viewRegistry.add(await registerDuplicateStatsForCollectionsView((view as any).collectionsView));
+  viewRegistry.add(await registerBulkMergeWindow(win, bulkMergeController, updateDuplicateButtonsVisibilities, view));
+  await registerDuplicatesWindow(
+    win,
+    (w, id) => bulkMergeController.createBulkMergeButton(w, id),
+    (w, id, showing) => createNonDuplicateButton(w, id, showing),
+    view,
+  );
+}
+
+async function onLibraryViewUnload(_win: Window, view: LibraryViewElement): Promise<void> {
+  debug("addon onLibraryViewUnload");
+  await disposeLibraryView(view);
+}
 
 async function runShutdownStep(label: string, step: () => void | Promise<void>): Promise<void> {
   try {
@@ -76,10 +118,9 @@ async function onStartup() {
     ),
   );
   globalDisposers.add(
-    registerNotifier(
-      (event, type, ids, extraData) => notifyDispatcher.dispatch(event, type, ids, extraData),
-      { pluginID: config.addonID },
-    ),
+    registerNotifier((event, type, ids, extraData) => notifyDispatcher.dispatch(event, type, ids, extraData), {
+      pluginID: config.addonID,
+    }),
   );
   globalDisposers.add(await registerDevelopmentItemIDColumn(getEnv(), __devItemIDColumn__));
 
@@ -100,15 +141,20 @@ async function onMainWindowLoad(win: Window): Promise<void> {
   const winRegistry = new DisposerRegistry();
   windowDisposers.set(win, winRegistry);
 
-  winRegistry.add(
-    await registerDuplicatesWindow(
-      win,
-      (w, id) => bulkMergeController.createBulkMergeButton(w, id),
-      (w, id, showing) => createNonDuplicateButton(w, id, showing),
-    ),
-  );
-  winRegistry.add(await registerDuplicateStatsWindow(win));
-  winRegistry.add(await registerBulkMergeWindow(win, bulkMergeController, updateDuplicateButtonsVisibilities));
+  if (!hasLibraryViewAPI(win)) {
+    // Zotero <= 10: the window's library view already exists at this point, so the
+    // view-dependent registrations keep their original window-level placement.
+    // Zotero 11 performs them per view in onLibraryViewLoad instead.
+    winRegistry.add(
+      await registerDuplicatesWindow(
+        win,
+        (w, id) => bulkMergeController.createBulkMergeButton(w, id),
+        (w, id, showing) => createNonDuplicateButton(w, id, showing),
+      ),
+    );
+    winRegistry.add(await registerDuplicateStatsWindow(win));
+    winRegistry.add(await registerBulkMergeWindow(win, bulkMergeController, updateDuplicateButtonsVisibilities));
+  }
   winRegistry.add(await registerNonDuplicatesWindow(win));
 
   loadedWindows.add(win);
@@ -192,6 +238,8 @@ export default {
   onShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
+  onLibraryViewLoad,
+  onLibraryViewUnload,
   onPrefsEvent,
   onShortcuts,
   onDialogEvents,

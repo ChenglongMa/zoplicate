@@ -34,7 +34,9 @@ export default defineConfig({
   server: {
     // asProxy: true,
     devtools: true,
-    startArgs: ["-ZoteroDebugText"],
+    // Zotero 11 renamed the CLI flags (kebab-case, no "Zotero" prefix); the old
+    // names still work but log a deprecation warning.
+    startArgs: ["-debug-text"],
     prefs: {
       "extensions.zotero.debug.log": true,
     },
