@@ -17,13 +17,11 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
     rootURI = resourceURI.spec;
   }
 
-  var aomStartup = Components.classes[
-    "@mozilla.org/addons/addon-manager-startup;1"
-  ].getService(Components.interfaces.amIAddonManagerStartup);
+  var aomStartup = Components.classes["@mozilla.org/addons/addon-manager-startup;1"].getService(
+    Components.interfaces.amIAddonManagerStartup,
+  );
   var manifestURI = Services.io.newURI(rootURI + "manifest.json");
-  chromeHandle = aomStartup.registerChrome(manifestURI, [
-    ["content", "__addonRef__", rootURI + "chrome/content/"],
-  ]);
+  chromeHandle = aomStartup.registerChrome(manifestURI, [["content", "__addonRef__", rootURI + "chrome/content/"]]);
 
   /**
    * Global variables for plugin code.
@@ -36,10 +34,14 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
   };
   ctx._globalThis = ctx;
 
-  Services.scriptloader.loadSubScript(
-    `${rootURI}/chrome/content/scripts/__addonRef__.js`,
-    ctx,
-  );
+  // Gecko 140+ refuses jar:/file: URLs in loadSubScript() unless allowUnsafeURL is
+  // passed. Zotero currently keeps the global fallback pref enabled, but loading our
+  // own bundle with the explicit option is the forward-compatible form:
+  // https://www.zotero.org/support/dev/zotero_11_for_developers
+  Services.scriptloader.loadSubScriptWithOptions(`${rootURI}/chrome/content/scripts/__addonRef__.js`, {
+    target: ctx,
+    allowUnsafeURL: true,
+  });
   await Zotero.__addonInstance__.hooks.onStartup();
 }
 
@@ -51,11 +53,19 @@ async function onMainWindowUnload({ window }, reason) {
   await Zotero.__addonInstance__?.hooks.onMainWindowUnload(window);
 }
 
+// Zotero 11 fires these per <library-view> (library tab / window view). Zotero <= 10
+// never calls them, so the Zotero <= 10 path in hooks.onMainWindowLoad stays intact.
+async function onLibraryViewLoad({ window, libraryView }, reason) {
+  await Zotero.__addonInstance__?.hooks.onLibraryViewLoad?.(window, libraryView, reason);
+}
+
+async function onLibraryViewUnload({ window, libraryView }, reason) {
+  await Zotero.__addonInstance__?.hooks.onLibraryViewUnload?.(window, libraryView, reason);
+}
+
 async function shutdown({ id, version, resourceURI, rootURI }, reason) {
   if (typeof Zotero === "undefined") {
-    Zotero = Components.classes["@zotero.org/Zotero;1"].getService(
-      Components.interfaces.nsISupports,
-    ).wrappedJSObject;
+    Zotero = Components.classes["@zotero.org/Zotero;1"].getService(Components.interfaces.nsISupports).wrappedJSObject;
   }
   await Zotero.__addonInstance__?.hooks.onShutdown();
 
@@ -63,9 +73,7 @@ async function shutdown({ id, version, resourceURI, rootURI }, reason) {
     return;
   }
 
-  Cc["@mozilla.org/intl/stringbundle;1"]
-    .getService(Components.interfaces.nsIStringBundleService)
-    .flushBundles();
+  Cc["@mozilla.org/intl/stringbundle;1"].getService(Components.interfaces.nsIStringBundleService).flushBundles();
 
   // Cu.unload() was removed in Zotero 10. The add-on's own shutdown hook
   // releases its globals; keep the explicit module unload for Zotero 9 only.

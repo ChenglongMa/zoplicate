@@ -1,6 +1,7 @@
 import type { ProgressWindowHelper, TagElementProps } from "zotero-plugin-toolkit";
 import { config } from "../../../package.json";
 import { type Disposer } from "../../app/lifecycle";
+import type { LibraryViewElement } from "../../shared/view";
 import { markDuplicateSearchDirty } from "../../app/state";
 import { fetchDuplicates } from "../../integrations/zotero/duplicateSearch";
 import {
@@ -47,7 +48,9 @@ export class BulkMergeController {
       attributes: {
         label: getString("bulk-merge-title"),
         image: `chrome://${config.addonRef}/content/icons/merge.svg`,
-        hidden: !showing,
+        // Zotero 11 (Gecko 140+): boolean XUL attributes match on presence alone,
+        // so never write them with a falsy value -- only set them when true.
+        ...(showing ? {} : { hidden: "true" as const }),
       },
       namespace: "xul",
       listeners: [
@@ -94,39 +97,48 @@ export class BulkMergeController {
     };
   }
 
-  public registerUIElements(win: Window, updateDuplicateButtonsVisibilities: (win: Window) => Promise<void>): Disposer {
+  public registerUIElements(
+    win: Window,
+    view: LibraryViewElement | undefined,
+    updateDuplicateButtonsVisibilities: (win: Window, view?: LibraryViewElement) => Promise<void>,
+  ): Disposer {
     const zoteroPane = getZoteroPane(win);
 
+    // Zotero 11: attach to the given <library-view>'s trees; Zotero <= 10 resolves
+    // the window's single trees via ZoteroPane (view === undefined).
+    const collectionsView: any = view ? (view as any).collectionsView : zoteroPane.collectionsView;
+    const itemsView: any = view ? (view as any).itemsView : zoteroPane.itemsView;
+
     const onCollectionSelect = async () => {
-      if (zoteroPane.itemsView && isInDuplicatesPane(win) && this.isRunning) {
-        await zoteroPane.itemsView?.waitForLoad();
-        zoteroPane.itemsView?.selection.clearSelection();
+      if (itemsView && isInDuplicatesPane(win) && this.isRunning) {
+        await itemsView?.waitForLoad();
+        itemsView?.selection.clearSelection();
       }
     };
 
     const onItemsRefresh = async () => {
       ztoolkit.log("refresh");
-      if (isInDuplicatesPane(win) && zoteroPane.itemsView && this.isRunning) {
-        zoteroPane.itemsView?.selection.clearSelection();
+      if (isInDuplicatesPane(win) && itemsView && this.isRunning) {
+        itemsView?.selection.clearSelection();
       }
-      await updateDuplicateButtonsVisibilities(win);
+      await updateDuplicateButtonsVisibilities(win, view);
     };
 
     const onItemsSelect = async () => {
-      await updateDuplicateButtonsVisibilities(win);
+      await updateDuplicateButtonsVisibilities(win, view);
     };
 
-    const collectionsView = zoteroPane.collectionsView as any;
-    const itemsView = zoteroPane.itemsView as any;
-
-    collectionsView?.onSelect.addListener(onCollectionSelect);
-    itemsView?.onRefresh.addListener(onItemsRefresh);
-    itemsView?.onSelect.addListener(onItemsSelect);
+    // Zotero 11 keeps these tree signals (LibraryTree.onSelect, CollectionViewItemTree
+    // onRefresh/onSelect via createEventBinding), but guard them defensively so a
+    // future signal rename degrades to "no listeners" instead of aborting view setup.
+    collectionsView?.onSelect?.addListener(onCollectionSelect);
+    itemsView?.onRefresh?.addListener(onItemsRefresh);
+    itemsView?.onSelect?.addListener(onItemsSelect);
 
     return () => {
-      collectionsView?.onSelect.removeListener(onCollectionSelect);
-      itemsView?.onRefresh.removeListener(onItemsRefresh);
-      itemsView?.onSelect.removeListener(onItemsSelect);
+      collectionsView?.onSelect?.removeListener(onCollectionSelect);
+      itemsView?.onRefresh?.removeListener(onItemsRefresh);
+      itemsView?.onSelect?.removeListener(onItemsSelect);
     };
   }
 

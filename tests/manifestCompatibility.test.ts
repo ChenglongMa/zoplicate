@@ -14,7 +14,10 @@ interface ZoteroManifest {
 // on zotero-dev and Zoplicate has completed compatibility verification.
 // Zotero 10 feature-freeze announcement (2026-07-29):
 // https://groups.google.com/g/zotero-dev/c/KqkZGjYHcJs/m/LS6ZO23WAwAJ
-const LATEST_FEATURE_FROZEN_ZOTERO_MAJOR = 10;
+// Zotero 11 shipped 2026-12-21 (https://www.zotero.org/support/changelog); this
+// release verifies compatibility against the 11.0 line:
+// https://www.zotero.org/support/dev/zotero_11_for_developers
+const LATEST_FEATURE_FROZEN_ZOTERO_MAJOR = 11;
 
 describe("Zotero manifest compatibility policy", () => {
   test("does not declare compatibility beyond the latest feature-frozen major", () => {

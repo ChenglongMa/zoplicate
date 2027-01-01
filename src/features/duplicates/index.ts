@@ -1,11 +1,8 @@
 import type { TagElementProps } from "zotero-plugin-toolkit";
+import { type LibraryViewElement } from "../../shared/view";
 import { DisposerRegistry, type Disposer } from "../../app/lifecycle";
 import type { NonDuplicatesDB } from "../../db/nonDuplicates";
-import {
-  patchFindDuplicates,
-  patchGetSearchObject,
-  patchItemSaveData,
-} from "../../integrations/zotero/patches";
+import { patchFindDuplicates, patchGetSearchObject, patchItemSaveData } from "../../integrations/zotero/patches";
 import { Duplicates } from "./duplicates";
 
 export { Duplicates } from "./duplicates";
@@ -35,8 +32,9 @@ export async function registerDuplicatesWindow(
   win: Window,
   bulkButtonFactory: (win: Window, id: string) => TagElementProps,
   nonDupButtonFactory: (win: Window, id: string, showing?: boolean) => TagElementProps,
+  view?: LibraryViewElement,
 ): Promise<Disposer> {
   const { registerButtonsInDuplicatePane } = await import("./duplicatePaneUI");
-  await registerButtonsInDuplicatePane(win, bulkButtonFactory, nonDupButtonFactory);
+  await registerButtonsInDuplicatePane(win, bulkButtonFactory, nonDupButtonFactory, view);
   return () => {};
 }

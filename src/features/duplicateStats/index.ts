@@ -5,6 +5,7 @@ import {
   getDuplicateStats,
   refreshDuplicateStats,
   registerDuplicateStats,
+  registerDuplicateStatsForCollectionsView,
 } from "./duplicateStats";
 
 export {
@@ -12,6 +13,7 @@ export {
   getDuplicateStats,
   refreshDuplicateStats,
   registerDuplicateStats,
+  registerDuplicateStatsForCollectionsView,
 };
 
 export async function registerDuplicateStatsGlobal(): Promise<Disposer> {

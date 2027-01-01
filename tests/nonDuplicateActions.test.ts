@@ -174,14 +174,14 @@ describe("createNonDuplicateButton", () => {
     expect(result.ignoreIfExists).toBe(true);
   });
 
-  test("sets hidden=false when showing is true (default)", () => {
+  test("omits the hidden attribute when showing is true (default)", () => {
     const result = createNonDuplicateButton({} as Window, "btn-1");
-    expect(result.attributes!.hidden).toBe(false);
+    expect("hidden" in result.attributes!).toBe(false);
   });
 
-  test("sets hidden=true when showing is false", () => {
+  test("sets hidden='true' when showing is false (boolean XUL attribute, Gecko 140+)", () => {
     const result = createNonDuplicateButton({} as Window, "btn-2", false);
-    expect(result.attributes!.hidden).toBe(true);
+    expect(result.attributes!.hidden).toBe("true");
   });
 });
 

@@ -100,9 +100,9 @@ describe("BulkMergeController window scope", () => {
   test("registerUIElements disposer removes the same listener refs", () => {
     const controller = new BulkMergeController();
     const win = makeWindow("one", 11);
-    const update = jest.fn<(win: Window) => Promise<void>>(async () => undefined);
+    const update = jest.fn<(win: Window, view?: any) => Promise<void>>(async () => undefined);
 
-    const disposer = controller.registerUIElements(win, update);
+    const disposer = controller.registerUIElements(win, undefined, update);
     disposer();
 
     expect(win.ZoteroPane.collectionsView.onSelect.removeListener).toHaveBeenCalledWith(
@@ -119,13 +119,13 @@ describe("BulkMergeController window scope", () => {
   test("item selection does not materialize or log selected item objects", async () => {
     const controller = new BulkMergeController();
     const win = makeWindow("one", 11);
-    const update = jest.fn<(win: Window) => Promise<void>>(async () => undefined);
+    const update = jest.fn<(win: Window, view?: any) => Promise<void>>(async () => undefined);
 
-    controller.registerUIElements(win, update);
+    controller.registerUIElements(win, undefined, update);
     const onItemsSelect = win.ZoteroPane.itemsView.onSelect.addListener.mock.calls[0][0];
     await onItemsSelect();
 
-    expect(update).toHaveBeenCalledWith(win);
+    expect(update).toHaveBeenCalledWith(win, undefined);
     expect(win.ZoteroPane.getSelectedItems).not.toHaveBeenCalled();
     expect(ztoolkit.log).not.toHaveBeenCalled();
   });

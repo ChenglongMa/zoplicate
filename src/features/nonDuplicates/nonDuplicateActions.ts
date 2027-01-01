@@ -74,7 +74,9 @@ export function createNonDuplicateButton(win: Window, id: string, showing = true
     attributes: {
       label: getString("menuitem-not-duplicate"),
       image: `chrome://${config.addonRef}/content/icons/non-duplicate.svg`,
-      hidden: !showing,
+      // Zotero 11 (Gecko 140+): boolean XUL attributes match on presence alone,
+      // so never write them with a falsy value -- only set them when true.
+      ...(showing ? {} : { hidden: "true" as const }),
     },
     namespace: "xul",
     listeners: [
