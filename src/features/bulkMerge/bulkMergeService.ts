@@ -128,14 +128,17 @@ export class BulkMergeController {
       await updateDuplicateButtonsVisibilities(win, view);
     };
 
-    collectionsView?.onSelect.addListener(onCollectionSelect);
-    itemsView?.onRefresh.addListener(onItemsRefresh);
-    itemsView?.onSelect.addListener(onItemsSelect);
+    // Zotero 11 keeps these tree signals (LibraryTree.onSelect, CollectionViewItemTree
+    // onRefresh/onSelect via createEventBinding), but guard them defensively so a
+    // future signal rename degrades to "no listeners" instead of aborting view setup.
+    collectionsView?.onSelect?.addListener(onCollectionSelect);
+    itemsView?.onRefresh?.addListener(onItemsRefresh);
+    itemsView?.onSelect?.addListener(onItemsSelect);
 
     return () => {
-      collectionsView?.onSelect.removeListener(onCollectionSelect);
-      itemsView?.onRefresh.removeListener(onItemsRefresh);
-      itemsView?.onSelect.removeListener(onItemsSelect);
+      collectionsView?.onSelect?.removeListener(onCollectionSelect);
+      itemsView?.onRefresh?.removeListener(onItemsRefresh);
+      itemsView?.onSelect?.removeListener(onItemsSelect);
     };
   }
 

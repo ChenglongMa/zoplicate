@@ -8,10 +8,15 @@ import { describe, expect, test, jest } from "@jest/globals";
 
 jest.mock("../src/shared/locale", () => ({
   getString: jest.fn((key: string) => key),
+  initLocale: jest.fn(),
 }));
 
 jest.mock("../src/shared/prefs", () => ({
   getPref: jest.fn(() => "OLDEST"),
+}));
+
+jest.mock("../src/shared/debug", () => ({
+  debug: jest.fn(),
 }));
 
 jest.mock("../src/integrations/zotero/duplicateSearch", () => ({
@@ -24,6 +29,9 @@ jest.mock("../src/integrations/zotero/duplicateSearch", () => ({
 
 jest.mock("../src/app/state", () => ({
   markDuplicateSearchDirty: jest.fn(),
+  closeDialogWindow: jest.fn(),
+  getEnv: jest.fn(() => undefined),
+  setAlive: jest.fn(),
 }));
 
 jest.mock("../src/db/nonDuplicates", () => ({
@@ -32,6 +40,59 @@ jest.mock("../src/db/nonDuplicates", () => ({
 
 jest.mock("../src/integrations/zotero/menuCache", () => ({
   menuCache: { invalidateAll: jest.fn() },
+  createMenuCacheNotifyHandler: jest.fn(() => ({})),
+}));
+
+jest.mock("../src/features/bulkMerge", () => ({
+  bulkMergeController: {},
+  registerBulkMergeWindow: jest.fn(),
+}));
+
+jest.mock("../src/features/duplicates", () => ({
+  createDuplicatesNotifyHandler: jest.fn(() => ({})),
+  registerDuplicatesGlobal: jest.fn(async () => jest.fn()),
+  registerDuplicatesWindow: jest.fn(async () => jest.fn()),
+  updateDuplicateButtonsVisibilities: jest.fn(async () => undefined),
+}));
+
+jest.mock("../src/features/duplicateStats", () => ({
+  refreshDuplicateStats: jest.fn(async () => undefined),
+  registerDuplicateStatsGlobal: jest.fn(async () => jest.fn()),
+  registerDuplicateStatsForCollectionsView: jest.fn(async () => jest.fn()),
+  registerDuplicateStatsWindow: jest.fn(async () => jest.fn()),
+}));
+
+jest.mock("../src/features/nonDuplicates", () => ({
+  createNonDuplicateButton: jest.fn(() => ({})),
+  createNonDuplicatesNotifyHandler: jest.fn(() => ({})),
+  cleanupLegacyNonDuplicateSyncedSettings: jest.fn(async () => undefined),
+  NonDuplicates: { getInstance: jest.fn(() => ({ allNonDuplicates: new Set() })) },
+  registerNonDuplicatesGlobal: jest.fn(async () => jest.fn()),
+  registerNonDuplicatesWindow: jest.fn(async () => jest.fn()),
+}));
+
+jest.mock("../src/features/preferences", () => ({
+  registerPreferencesGlobal: jest.fn(async () => jest.fn()),
+  registerPrefsScripts: jest.fn(async () => undefined),
+}));
+
+jest.mock("../src/integrations/zotero/devColumn", () => ({
+  registerDevelopmentItemIDColumn: jest.fn(async () => undefined),
+}));
+
+jest.mock("../src/integrations/zotero/notifier", () => ({
+  notifyDispatcher: {
+    registerHandler: jest.fn(),
+    dispatch: jest.fn(),
+    setReady: jest.fn(async () => undefined),
+    reset: jest.fn(),
+  },
+  registerNotifier: jest.fn(() => jest.fn()),
+}));
+
+jest.mock("../src/integrations/zotero/windowChrome", () => ({
+  registerStyleSheets: jest.fn(),
+  bringToFront: jest.fn(),
 }));
 
 const isInDuplicatesPaneMock = jest.fn(() => false);
@@ -55,6 +116,7 @@ import { BulkMergeController } from "../src/features/bulkMerge/bulkMergeService"
 import { createNonDuplicateButton } from "../src/features/nonDuplicates/nonDuplicateActions";
 import { registerButtonsInDuplicatePane } from "../src/features/duplicates/duplicatePaneUI";
 import { toggleButtonDisabled, toggleButtonHidden } from "../src/shared/view";
+import { collectInitialLibraryViews } from "../src/app/hooks";
 import { BULK_MERGE_INNER_BUTTON_ID, NON_DUPLICATE_INNER_BUTTON_ID } from "../src/shared/duplicates/duplicateButtonIDs";
 
 // ---------------------------------------------------------------------------
@@ -127,6 +189,22 @@ describe("Zotero 11 manifest compatibility", () => {
     };
     expect(manifest.applications?.zotero?.strict_max_version).toBe("11.*");
     expect(manifest.applications?.zotero?.strict_min_version).toBe("8.999");
+  });
+});
+
+describe("Zotero 11 initial-view enumeration fallback", () => {
+  test("collectInitialLibraryViews returns only views that already finished loading", () => {
+    const loaded = { loaded: true };
+    const loading = { loaded: false };
+    const win = { ZoteroPane: { libraryViews: [loaded, loading] } } as unknown as Window;
+
+    expect(collectInitialLibraryViews(win)).toEqual([loaded]);
+  });
+
+  test("returns an empty list when the per-view API is absent (Zotero <= 10)", () => {
+    const win = { ZoteroPane: {} } as unknown as Window;
+
+    expect(collectInitialLibraryViews(win)).toEqual([]);
   });
 });
 

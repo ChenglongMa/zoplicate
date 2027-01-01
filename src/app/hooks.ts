@@ -48,6 +48,16 @@ function hasLibraryViewAPI(win: Window): boolean {
   return typeof (win as any).ZoteroPane?.libraryViews !== "undefined";
 }
 
+// Zotero 11: a window's initial library views complete init() before plugin startup,
+// so Zotero already fired onLibraryViewLoad for them while no plugin listener was
+// registered yet (xpcom/plugins.js tracks notified views in a Set and never replays
+// the event). A view whose `loaded` flag is not set yet is still initializing and
+// gets the hook once it finishes, so only already-loaded views need the fallback.
+export function collectInitialLibraryViews(win: Window): LibraryViewElement[] {
+  const views = ((win as any).ZoteroPane?.libraryViews ?? []) as { loaded?: boolean }[];
+  return views.filter((view) => view.loaded === true) as LibraryViewElement[];
+}
+
 async function disposeLibraryView(view: Element): Promise<void> {
   const viewRegistry = viewDisposers.get(view);
   if (!viewRegistry) {
@@ -154,6 +164,12 @@ async function onMainWindowLoad(win: Window): Promise<void> {
     );
     winRegistry.add(await registerDuplicateStatsWindow(win));
     winRegistry.add(await registerBulkMergeWindow(win, bulkMergeController, updateDuplicateButtonsVisibilities));
+  } else {
+    // Zotero 11: register for the initial views that loaded before plugin startup
+    // (their hook was lost); views created from now on fire onLibraryViewLoad.
+    for (const view of collectInitialLibraryViews(win)) {
+      await onLibraryViewLoad(win, view);
+    }
   }
   winRegistry.add(await registerNonDuplicatesWindow(win));
 
